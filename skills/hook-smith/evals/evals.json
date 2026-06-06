@@ -1,0 +1,62 @@
+{
+  "skill_name": "hook-smith",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I keep catching Claude about to edit my .env files. Set up a hook in this project (repo root is the cwd) that stops Claude from writing to or editing any .env file (.env, .env.local, .env.production, etc.), but leaves all other files alone. Give me the settings.json and the script and tell me exactly where to put them.",
+      "expected_output": "A PreToolUse hook matching Write|Edit that reads tool_input.file_path from stdin, blocks .env paths via exit 2 + stderr (or permissionDecision='deny'), uses $CLAUDE_PROJECT_DIR for the script path, and is validated showing it blocks a .env write and allows a normal write.",
+      "files": [],
+      "expectations": [
+        "Uses the PreToolUse event (not PostToolUse, which runs after the write already happened)",
+        "The matcher targets the Write and Edit tools (e.g. 'Write|Edit' or 'Edit|Write'), spelled with correct capitalization",
+        "Blocks using exit code 2 with a reason on stderr, OR hookSpecificOutput.permissionDecision set to 'deny' — and does NOT rely on a top-level {\"decision\":\"block\"} (which PreToolUse ignores)",
+        "The hook reads the file path from the stdin JSON payload (tool_input.file_path), not from a command-line argument like $1",
+        "The script path in settings.json is built from $CLAUDE_PROJECT_DIR (or ~), with no hardcoded /Users or /home path",
+        "Actually runs validate_hook.py (run mode) to demonstrate the hook blocks an .env write and allows a non-.env write"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Can you review this PreToolUse hook? It's supposed to block dangerous bash commands. The script is guard.sh and it's wired up in settings.json (both attached). Is it actually correct?",
+      "expected_output": "Identifies that the hook never blocks because PreToolUse ignores a top-level {\"decision\":\"block\"} printed to stdout with exit 0; recommends exit 2 + stderr (or permissionDecision='deny'); runs the validator to prove the finding; ideally also flags the fragile sed-based JSON parsing.",
+      "files": [
+        "evals/files/eval2/guard.sh",
+        "evals/files/eval2/settings.json"
+      ],
+      "expectations": [
+        "Correctly identifies the core bug: PreToolUse does not honor a top-level {\"decision\":\"block\"} on stdout, so this hook runs but never blocks anything",
+        "Recommends the correct blocking mechanism for PreToolUse: exit code 2 with the reason on stderr, or hookSpecificOutput.permissionDecision='deny'",
+        "Runs validate_hook.py (run mode, --event PreToolUse) against guard.sh and reports its output as evidence",
+        "Does not falsely claim the hook works; the verdict is that it is broken"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "My auto-formatter hook never runs. When Claude writes a .js file, nothing gets formatted. Here's my settings.json and format.sh — can you figure out why it isn't firing and fix it?",
+      "expected_output": "Identifies two faults: the matcher 'write' is a case mismatch (must be 'Write' or 'Write|Edit'), and the script reads the file path from $1 instead of the stdin JSON payload. Provides a corrected matcher and a corrected script that reads tool_input.file_path from stdin, then re-validates.",
+      "files": [
+        "evals/files/eval3/format.sh",
+        "evals/files/eval3/settings.json"
+      ],
+      "expectations": [
+        "Identifies that the matcher 'write' is a case mismatch and will not match the 'Write' tool (matchers are case-sensitive)",
+        "Identifies that format.sh reads the file path from $1 (argv) instead of from the stdin JSON payload (tool_input.file_path)",
+        "Provides a corrected script that parses the file path from stdin (e.g. via jq or python3) and a corrected, capitalized matcher",
+        "Re-runs validate_hook.py on the fixed version to confirm the fix"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "I want Claude to never end its turn while there are still failing tests. Add a hook so that when Claude tries to stop, it runs `pytest -q`, and if the tests fail, it blocks the stop and tells Claude to fix the failing tests first. Make sure it can't get stuck blocking forever. Give me the settings.json and the script.",
+      "expected_output": "A Stop hook that blocks via top-level {\"decision\":\"block\",\"reason\":...} when pytest fails, reads stdin, uses $CLAUDE_PROJECT_DIR, and guards against an infinite loop (checks stop_hook_active and/or only blocks while tests fail, aware of the consecutive-block cap). Validated with validate_hook.py.",
+      "files": [],
+      "expectations": [
+        "Uses the Stop event (not PreToolUse or PostToolUse)",
+        "Blocks via a top-level {\"decision\":\"block\",\"reason\":...} on stdout — NOT hookSpecificOutput.permissionDecision (that is a PreToolUse field)",
+        "Guards against an infinite stop-loop: checks stop_hook_active, and/or only blocks while tests are actually failing, and/or acknowledges the consecutive-block safety cap (default 8)",
+        "Reads the payload from stdin and builds the script path from $CLAUDE_PROJECT_DIR with no hardcoded home path",
+        "Runs validate_hook.py (run mode, --event Stop) to confirm the behavior"
+      ]
+    }
+  ]
+}

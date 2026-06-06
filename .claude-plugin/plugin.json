@@ -1,0 +1,16 @@
+{
+  "name": "hook-smith",
+  "version": "0.1.0",
+  "description": "Author, verify, and fix high-quality Claude Code hooks. Encodes the non-obvious gotchas (per-event blocking semantics, exit codes, stdin contract, security) and ships a validator script that statically checks hook config and runtime-tests hook scripts.",
+  "author": {
+    "name": "audichuang"
+  },
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "hooks",
+    "settings",
+    "validation",
+    "automation"
+  ]
+}
